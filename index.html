@@ -815,16 +815,17 @@ a{text-decoration:none;color:inherit}
 @media (max-width:1180px){.gold-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gold-main-stack{grid-template-columns:1fr}}
 @media (max-width:720px){.gold-summary-grid{grid-template-columns:1fr}}
 
-/* 캐릭터별 혈석/싱글 교환 체크 */
+/* 캐릭터별 낙원/낙원/혈석/싱글 주간 체크 */
 .gold-character-head{align-items:center}
 .gold-character-titlebox{flex:1;min-width:0}
 .gold-extra-checks{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto}
-.gold-extra-check{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:#fff;border:1px solid #d8dee8;color:#64748b;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.04);cursor:pointer;user-select:none;transition:.15s}
-.gold-extra-check:hover{background:#f8fafc;border-color:#cbd5e1;color:#334155}
+.gold-extra-check{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:#fff;border:1px solid #d8dee8;color:#64748b;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.04);cursor:pointer;user-select:none;transition:border-color .12s,opacity .12s}
+.gold-extra-check:hover{background:#fff;border-color:#cbd5e1;color:#64748b}
 .gold-extra-check input{width:14px;height:14px;margin:0;accent-color:#64748b;cursor:pointer;flex-shrink:0}
-.gold-extra-check.done{background:#eef2f5;border-color:#cbd5e1;color:#64748b;filter:grayscale(1);opacity:.82;box-shadow:inset 0 0 0 1px rgba(15,23,42,.03)}
+.gold-extra-check.done{background:#f3f4f6;border-color:#d1d5db;color:#6b7280;filter:none;opacity:1;box-shadow:none}
+.gold-extra-check.done:hover{background:#f3f4f6;border-color:#d1d5db;color:#6b7280}
 .gold-extra-check.done span{text-decoration:none}
-.gold-extra-check.saving{opacity:.55;cursor:wait;pointer-events:none}
+.gold-extra-check.saving{cursor:wait;pointer-events:none;opacity:.72}
 .gold-extra-check.saving input{cursor:wait}
 @media (max-width:760px){.gold-character-head{align-items:flex-start}.gold-extra-checks{width:100%;justify-content:flex-start;margin-left:0}.gold-progress{width:100%;justify-content:flex-start}}
 
@@ -4603,8 +4604,9 @@ function renderGoldCharacterCards() {
             <div class="gold-character-meta">${escapeGoldHtml(job?.name || '직업 미지정')} · Lv.${ch.level ?? '-'}${player?.name ? ` · ${escapeGoldHtml(player.name)}` : ''}</div>
           </div>
           <div class="gold-extra-checks">
-            ${renderCharacterExtraCheckButton(ch.id, 'bloodstone', '혈석교환')}
-            ${renderCharacterExtraCheckButton(ch.id, 'solo', '싱글교환')}
+            ${renderCharacterExtraCheckButton(ch.id, 'paradise', '낙원')}
+            ${renderCharacterExtraCheckButton(ch.id, 'bloodstone', '혈석')}
+            ${renderCharacterExtraCheckButton(ch.id, 'solo', '싱글')}
           </div>
           <div class="gold-progress">
             <span class="gold-progress-pill ${doneClass}">골드 ${goldCount}/3</span>
