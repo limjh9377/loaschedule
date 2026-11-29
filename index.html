@@ -819,14 +819,14 @@ a{text-decoration:none;color:inherit}
 .gold-character-head{align-items:center}
 .gold-character-titlebox{flex:1;min-width:0}
 .gold-extra-checks{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto}
-.gold-extra-check{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:#fff;border:1px solid #d8dee8;color:#64748b;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.04);cursor:pointer;user-select:none;transition:border-color .12s,opacity .12s}
-.gold-extra-check:hover{background:#fff;border-color:#cbd5e1;color:#64748b}
-.gold-extra-check input{width:14px;height:14px;margin:0;accent-color:#64748b;cursor:pointer;flex-shrink:0}
-.gold-extra-check.done{background:#f3f4f6;border-color:#d1d5db;color:#6b7280;filter:none;opacity:1;box-shadow:none}
-.gold-extra-check.done:hover{background:#f3f4f6;border-color:#d1d5db;color:#6b7280}
-.gold-extra-check.done span{text-decoration:none}
-.gold-extra-check.saving{cursor:wait;pointer-events:none;opacity:.72}
-.gold-extra-check.saving input{cursor:wait}
+/* 체크 직후/서버 저장 중/저장 완료의 색상을 동일하게 유지 */
+.gold-extra-check{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:#fff;border:1px solid #d8dee8;color:#64748b;font-size:11px;font-weight:900;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.04);cursor:pointer;user-select:none;transition:none;opacity:1}
+.gold-extra-check input{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin:0;border:1px solid #a0a5ad;border-radius:3px;background:#fff;cursor:pointer;flex-shrink:0;opacity:1;transition:none}
+.gold-extra-check:has(input:checked){background:#f5f6f8;border-color:#e4e7ec;color:#9ca3af;box-shadow:none;opacity:1;filter:none}
+.gold-extra-check input:checked{border-color:#e0e3e7;background-color:#e0e3e7;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7l2.5 2.5L11 4' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-size:100% 100%;background-repeat:no-repeat;background-position:center}
+.gold-extra-check input:focus-visible{outline:2px solid #94a3b8;outline-offset:2px}
+.gold-extra-check.saving{cursor:wait;pointer-events:none;opacity:1}
+.gold-extra-check input:disabled{opacity:1;cursor:wait}
 @media (max-width:760px){.gold-character-head{align-items:flex-start}.gold-extra-checks{width:100%;justify-content:flex-start;margin-left:0}.gold-progress{width:100%;justify-content:flex-start}}
 
 
