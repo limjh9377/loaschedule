@@ -1023,6 +1023,15 @@ a{text-decoration:none;color:inherit}
   .devnote-editor-item{grid-template-columns:100px minmax(0,1fr) 34px}
 }
 
+/* v31: additional stat labels and archived records */
+.char-power{color:#64748b;font-size:11px;margin-top:2px}
+.raid-stat-pill{display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap;gap:2px}
+.pick-char-name,.pick-char-sub{white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
+.raid-condition-warn{font-size:10px;color:#b45309;display:block;line-height:1.3;margin-top:2px}
+.archive-details{font-size:12px;color:#64748b;margin:10px 0}
+.archive-details summary{cursor:pointer;padding:8px 0}
+.archive-raids{grid-column:1/-1}
+.archive-details .char-row{opacity:.7}
 </style>
 </head>
 <body>
@@ -1099,7 +1108,7 @@ a{text-decoration:none;color:inherit}
   <div class="page gold-page">
     <div class="page-header gold-page-header">
       <h1>캐릭터 골드체크</h1>
-      <p>플레이어를 선택하면 해당 유저 캐릭터의 스케줄 등록 레이드 기준으로 골드 3회를 관리합니다.</p>
+      <p>플레이어를 선택하면 해당 유저 캐릭터의 스케줄 등록 레이드 기준으로 주간 골드 2회를 관리합니다.</p>
     </div>
 
     <div class="gold-control-line">
@@ -1111,7 +1120,7 @@ a{text-decoration:none;color:inherit}
       <div class="gold-control-actions">
         <label class="gold-check-label">
           <input type="checkbox" id="goldHideDone" onchange="toggleGoldHideDone(this.checked)">
-          3/3 완료 숨김
+          2/2 완료 숨김
         </label>
         <button class="btn btn-ghost btn-sm" onclick="renderGoldCheck()">새로고침</button>
         <button class="btn btn-danger btn-sm" onclick="resetWeeklyRewards()">체크 초기화</button>
@@ -1314,12 +1323,17 @@ a{text-decoration:none;color:inherit}
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>레벨 *</label>
-          <input type="number" class="form-control" id="charLevel" placeholder="예: 1620">
+          <label>아이템 레벨 *</label>
+          <input type="number" min="1" step="0.01" class="form-control" id="charLevel" placeholder="예: 1804.68">
         </div>
         <div class="form-group">
-          <label>직업</label>
-          <select class="form-control" id="charJob"></select>
+          <label>전투력</label>
+          <input type="number" min="0" step="0.01" class="form-control" id="charPower" placeholder="예: 10065.90">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>직업</label><select class="form-control" id="charJob"></select></div>
+        <div class="form-group"><label>캐릭터 표시</label><select class="form-control" id="charActive"><option value="true">사용</option><option value="false">보관</option></select>
         </div>
       </div>
       <div class="form-group">
@@ -1357,13 +1371,21 @@ a{text-decoration:none;color:inherit}
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>최소 레벨 *</label>
+          <label>최소 아이템 레벨 *</label>
           <input type="number" class="form-control" id="raidMinLevel" placeholder="1445">
         </div>
         <div class="form-group">
-          <label>최대 레벨 *</label>
-          <input type="number" class="form-control" id="raidMaxLevel" placeholder="1460">
+          <label>최대 아이템 레벨 (추천)</label>
+          <input type="number" class="form-control" id="raidMaxLevel" placeholder="9999">
         </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>최소 전투력</label><input type="number" min="0" step="0.01" class="form-control" id="raidMinPower" placeholder="예: 4400"></div>
+        <div class="form-group"><label>활성 여부</label><select class="form-control" id="raidActive"><option value="true">사용</option><option value="false">보관</option></select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>골드 레이드 구분</label><select class="form-control" id="raidFamily"><option value="">골드 없음</option><option value="cathedral">지평의 성당</option><option value="serka">세르카</option><option value="belgardin">벨가르딘</option></select></div>
+        <div class="form-group"><label>모드</label><select class="form-control" id="raidMode"><option value="">미지정</option><option value="party">파티</option><option value="companion">동료</option></select></div>
       </div>
       <div class="form-row">
         <div class="form-group">
@@ -1409,6 +1431,7 @@ a{text-decoration:none;color:inherit}
         <div class="form-group">
           <label>파티 인원 *</label>
           <select class="form-control" id="partySize" onchange="resetPartySlotsBySize()">
+            <option value="1">1인 (동료)</option>
             <option value="4">4인</option>
             <option value="8">8인</option>
           </select>
@@ -1417,7 +1440,7 @@ a{text-decoration:none;color:inherit}
 
       <div class="form-group">
         <label>레이드 *</label>
-        <select class="form-control" id="partyRaid"></select>
+        <select class="form-control" id="partyRaid" onchange="onPartyRaidChanged()"></select>
       </div>
 
       <div class="party-modal-grid">
@@ -2302,6 +2325,47 @@ function formatAmpmParts(t) {
 function getPlayer(id){ return state.players.find(v => v.id === id); }
 function getJob(id){ return state.jobs.find(v => v.id === id); }
 function getCharacter(id){ return state.characters.find(v => v.id === id); }
+const GOLD_WEEKLY_LIMIT = 2;
+const GOLD_RAID_FAMILIES = { cathedral:'지평의 성당', serka:'세르카', belgardin:'벨가르딘' };
+function getRaidFamily(raid) { return raid?.raid_family || ''; }
+function isGoldRaid(raid) { return Object.hasOwn(GOLD_RAID_FAMILIES,getRaidFamily(raid)); }
+function isActiveGoldRaid(raid) { return isGoldRaid(raid) && raid.is_active !== false; }
+function formatStat(value) {
+  return value == null || value === '' ? '-' : Math.trunc(Number(value)).toLocaleString('ko-KR', {minimumFractionDigits:0, maximumFractionDigits:0});
+}
+function formatItemLevel(value) {
+  return value == null || value === '' ? '-' : Math.trunc(Number(value)).toLocaleString('ko-KR', {useGrouping:false, minimumFractionDigits:0, maximumFractionDigits:0});
+}
+function characterStats(ch) { return `Lv.${formatItemLevel(ch?.level)} · 전투력 ${formatStat(ch?.combat_power)}`; }
+function raidRequirements(raid) {
+  if (!raid) return '';
+  return `Lv.${formatItemLevel(raid.min_level)}${Number(raid.max_level) < 9999 ? ' ~ '+formatItemLevel(raid.max_level) : '+'} · 전투력 ${formatStat(raid.min_combat_power || 0)}+`;
+}
+function meetsRaidRequirements(ch, raid) {
+  if (!raid) return true;
+  if (!ch) return false;
+  const requiredPower = Number(raid.min_combat_power || 0);
+  return Number(ch.level || 0) >= Number(raid.min_level || 1)
+    && Number(ch.level || 0) <= Number(raid.max_level || 9999)
+    && (!requiredPower || (ch.combat_power != null && Number(ch.combat_power) >= requiredPower));
+}
+function defaultRaidPartySize(raid) {
+  return raid?.raid_mode === 'companion' ? 1 : (getRaidFamily(raid) === 'belgardin' ? 8 : 4);
+}
+function onPartyRaidChanged() {
+  const raid = getRaid(document.getElementById('partyRaid').value);
+  if (raid?.raid_mode) {
+    const size = defaultRaidPartySize(raid);
+    const field = document.getElementById('partySize');
+    // Choose the mode's default size for an empty party, without discarding existing members.
+    if (Number(field.value) !== size && !state.editingPartyMemberSlots.some(v=>v.character_id)) {
+      field.value=String(size);
+      createEmptyPartySlots(size);
+      renderPartySlots();
+    }
+  }
+  renderQuickPick();
+}
 function getRaid(id){ return state.raids.find(v => v.id === id); }
 function getParty(id){ return state.parties.find(v => v.id === id); }
 function getBoard(id){ return state.scheduleBoards.find(v => v.id === id); }
@@ -2822,7 +2886,7 @@ function renderAssignedPartyPanel() {
   if (!wrap) return;
 
   const assignedPartyIds = new Set(state.scheduleSlots.map(v => v.party_id));
-  const unassigned = state.parties.filter(p => !isEmptyTimeParty(p) && !assignedPartyIds.has(p.id));
+  const unassigned = state.parties.filter(p => !isEmptyTimeParty(p) && getRaid(p.raid_id)?.is_active !== false && !assignedPartyIds.has(p.id));
 
   if (!unassigned.length) {
     wrap.innerHTML = `<div class="assigned-empty">스케줄 추가 필요한 파티가 없습니다.</div>`;
@@ -3301,9 +3365,12 @@ async function deleteScheduleBoard(boardId) {
 function renderRaidFilterChips() {
   const wrap = document.getElementById('raidFilterChips');
   const raids = [...state.raids].filter(v => v.is_active !== false && !isEmptyTimeRaid(v)).sort((a,b)=>(a.sort_order ?? 999)-(b.sort_order ?? 999));
+  const families = [...new Set(raids.map(getRaidFamily).filter(Boolean))];
   wrap.innerHTML = [
     `<button class="filter-chip ${currentRaidFilter === 'all' ? 'active' : ''}" onclick="setRaidFilter('all')">전체</button>`,
-    ...raids.map(raid => `<button class="filter-chip ${currentRaidFilter === raid.id ? 'active' : ''}" onclick="setRaidFilter('${raid.id}')">${raid.icon || '🎯'} ${raid.name}</button>`)
+    ...families.map(key=>`<button class="filter-chip ${currentRaidFilter === key ? 'active' : ''}" onclick="setRaidFilter('${key}')">${GOLD_RAID_FAMILIES[key]}</button>`),
+    ...raids.filter(v=>!isGoldRaid(v)).map(raid=>`<button class="filter-chip ${currentRaidFilter === raid.id ? 'active' : ''}" onclick="setRaidFilter('${raid.id}')">${raid.icon || '🎯'} ${raid.name}</button>`),
+    ...(state.raids.some(v=>v.is_active === false && !isEmptyTimeRaid(v)) ? [`<button class="filter-chip ${currentRaidFilter === 'archived' ? 'active' : ''}" onclick="setRaidFilter('archived')">이전 레이드</button>`] : [])
   ].join('');
 }
 function setSchedulePlayerFilter(playerId) {
@@ -3318,15 +3385,15 @@ function setRaidFilter(raidId) {
 
 function renderParties() {
   const wrap = document.getElementById('partiesWrap');
-  const raids = [...state.raids].filter(v => v.is_active !== false && !isEmptyTimeRaid(v)).sort((a,b)=>(a.sort_order ?? 999)-(b.sort_order ?? 999));
+  const raids = [...state.raids].filter(v => !isEmptyTimeRaid(v) && (currentRaidFilter === 'archived' ? v.is_active === false : v.is_active !== false)).sort((a,b)=>(a.sort_order ?? 999)-(b.sort_order ?? 999));
 
   let html = '';
   raids.forEach(raid => {
-    if (currentRaidFilter !== 'all' && currentRaidFilter !== raid.id) return;
+    if (!['all','archived',raid.id,getRaidFamily(raid)].includes(currentRaidFilter)) return;
     const parties = state.parties.filter(p => p.raid_id === raid.id);
 
-    if (!parties.length && currentRaidFilter === raid.id) {
-      html += `<div class="card" style="padding:24px;color:var(--muted)">등록된 파티가 없습니다.</div>`;
+    if (!parties.length && (currentRaidFilter === raid.id || currentRaidFilter === getRaidFamily(raid))) {
+      html += `<div class="party-group"><div class="party-group-header"><div><div class="party-group-title"><span>${raid.icon || '🎯'}</span><span>${raid.name}</span></div><div class="party-group-sub">${raidRequirements(raid)}</div></div><button class="btn btn-blue btn-sm" onclick="openPartyModal('${raid.id}')">+ 파티 추가</button></div></div>`;
       return;
     }
     if (!parties.length) return;
@@ -3344,7 +3411,7 @@ function renderParties() {
                 <span class="party-dot" style="background:${raid.color}55"></span>
               </div>
             </div>
-            <div class="party-group-sub">권장 레벨 ${raid.min_level} ~ ${raid.max_level} · ${raid.difficulty_text || '난이도 미설정'}</div>
+            <div class="party-group-sub">${raidRequirements(raid)} · ${raid.difficulty_text || '난이도 미설정'}</div>
           </div>
           <button class="btn btn-blue btn-sm" onclick="openPartyModal('${raid.id}')">+ 파티 추가</button>
         </div>
@@ -3380,7 +3447,7 @@ function renderParties() {
           </div>
           <div class="party-card-body">
             <div class="party-meta">
-              <span class="meta-pill">레벨 ${raid.min_level} ~ ${raid.max_level}</span>
+              <span class="meta-pill">${raidRequirements(raid)}</span>
               <span class="meta-pill">${party.party_size || 4}인</span>
             </div>
             <div class="member-list">
@@ -3388,7 +3455,7 @@ function renderParties() {
                 const player = getPlayer(m.player_id);
                 const ch = getCharacter(m.character_id);
                 const job = ch ? getJob(ch.job_id) : null;
-                const levelWarn = raid.min_level && ch?.level < raid.min_level;
+                const levelWarn = !!ch && !meetsRaidRequirements(ch, raid);
                 return `
                   <div class="member-row">
                     <div class="member-no" style="background:${raid.color}">${idx + 1}</div>
@@ -3400,7 +3467,7 @@ function renderParties() {
                         ${job ? ` · <span class="job-strong">${job.name}</span>` : ''}
                       </div>
                     </div>
-                    <div class="level-pill ${levelWarn ? 'warn' : ''}">${ch?.level ?? '-'}</div>
+                    <div class="level-pill raid-stat-pill ${levelWarn ? 'warn' : ''}"><span>Lv.${formatItemLevel(ch?.level)}</span><span>전투력 ${formatStat(ch?.combat_power)}</span></div>
                   </div>
                 `;
               }).join('') : `<div style="color:var(--muted);font-size:12px">파티원이 없습니다.</div>`}
@@ -3427,6 +3494,11 @@ function renderCharacters() {
 
   grid.innerHTML = state.players.map(player => {
     const chars = state.characters.filter(c => c.player_id === player.id).sort((a,b)=>(b.level ?? 0)-(a.level ?? 0));
+    const renderChar = ch => {
+      const job = getJob(ch.job_id);
+      return `<div class="char-row">${getRoleIcon(ch.battle_role || 'dealer')}<div class="char-main"><div class="char-name-soft">${escapeGoldHtml(ch.name)}</div><div class="char-sub">${job ? `<span class="job-strong">${escapeGoldHtml(job.name)}</span>` : '직업 미지정'} · Lv.${formatItemLevel(ch.level)} · ${ch.battle_role === 'support' ? '서폿' : '딜러'}</div><div class="char-sub char-power">전투력 <b>${formatStat(ch.combat_power)}</b></div></div><button class="btn-icon" onclick="editChar('${ch.id}')">✎</button><button class="btn-icon" onclick="deleteChar('${ch.id}')" style="color:#ef4444">🗑</button></div>`;
+    };
+    const archived = chars.filter(c=>c.is_active === false);
     return `
       <div class="card player-card">
         <div class="player-head">
@@ -3436,21 +3508,8 @@ function renderCharacters() {
           <button class="btn-icon" onclick="deletePlayer('${player.id}')" style="color:#ef4444">🗑</button>
         </div>
 
-        ${chars.map(ch => {
-          const job = getJob(ch.job_id);
-          return `
-            <div class="char-row">
-              ${getRoleIcon(ch.battle_role || 'dealer')}
-              <div class="char-main">
-                <div class="char-name-soft">${ch.name}</div>
-                <div class="char-sub">${job ? `<span class="job-strong">${job.name}</span>` : '직업 미지정'} · Lv.${ch.level ?? '-'} · ${ch.battle_role === 'support' ? '서폿' : '딜러'}</div>
-              </div>
-              <button class="btn-icon" onclick="editChar('${ch.id}')">✎</button>
-              <button class="btn-icon" onclick="deleteChar('${ch.id}')" style="color:#ef4444">🗑</button>
-            </div>
-          `;
-        }).join('')}
-
+        ${chars.filter(c=>c.is_active !== false).map(renderChar).join('')}
+        ${archived.length ? `<details class="archive-details"><summary>보관 캐릭터 ${archived.length}개</summary>${archived.map(renderChar).join('')}</details>` : ''}
         <button class="add-line-btn" onclick="openCharModal('${player.id}')">+ 캐릭터 추가</button>
       </div>
     `;
@@ -3460,7 +3519,7 @@ function renderCharacters() {
 function renderSettingsPlayers() {
   const grid = document.getElementById('settingsPlayersGrid');
   grid.innerHTML = state.players.map(player => {
-    const charCount = state.characters.filter(c => c.player_id === player.id).length;
+    const charCount = state.characters.filter(c => c.player_id === player.id && c.is_active !== false).length;
     return `
       <div class="card setting-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
@@ -3480,8 +3539,8 @@ function renderSettingsPlayers() {
 
 function renderRaids() {
   const grid = document.getElementById('raidsGrid');
-  const raids = [...state.raids].sort((a,b)=>(a.sort_order ?? 999)-(b.sort_order ?? 999));
-  grid.innerHTML = raids.map(raid => {
+  const raids = [...state.raids].filter(v=>!isEmptyTimeRaid(v)).sort((a,b)=>(a.sort_order ?? 999)-(b.sort_order ?? 999));
+  const renderRaid = raid => {
     const count = state.parties.filter(p => p.raid_id === raid.id).length;
     return `
       <div class="card setting-card">
@@ -3490,8 +3549,8 @@ function renderRaids() {
             <span style="font-size:20px">${raid.icon || '🎯'}</span>
             <div>
               <div style="font-size:15px;font-weight:800">${raid.name}</div>
-              <div style="font-size:12px;color:var(--sub);margin-top:4px">레벨 ${raid.min_level} ~ ${raid.max_level} · ${raid.difficulty_text || '난이도 미설정'}</div>
-              <div style="font-size:12px;color:var(--sub);margin-top:4px">파티 ${count}개 · 정렬 ${raid.sort_order ?? 999}</div>
+              <div style="font-size:12px;color:var(--sub);margin-top:4px">${raidRequirements(raid)} · ${raid.difficulty_text || '난이도 미설정'}</div>
+              <div style="font-size:12px;color:var(--sub);margin-top:4px">파티 ${count}개 · 정렬 ${raid.sort_order ?? 999} · ${raid.is_active === false ? '보관' : '사용'}</div>
             </div>
           </div>
           <div style="display:flex;gap:6px">
@@ -3501,7 +3560,9 @@ function renderRaids() {
         </div>
       </div>
     `;
-  }).join('');
+  };
+  const archived = raids.filter(v=>v.is_active === false);
+  grid.innerHTML = raids.filter(v=>v.is_active !== false).map(renderRaid).join('') + (archived.length ? `<details class="archive-details archive-raids"><summary>이전 레이드 ${archived.length}개 (보관)</summary><div class="settings-grid">${archived.map(renderRaid).join('')}</div></details>` : '');
 }
 
 function renderJobs() {
@@ -3686,6 +3747,8 @@ function openCharModal(playerId) {
   document.getElementById('charModalTitle').textContent = '캐릭터 추가';
   document.getElementById('charName').value = '';
   document.getElementById('charLevel').value = '';
+  document.getElementById('charPower').value = '';
+  document.getElementById('charActive').value = 'true';
   document.getElementById('charError').textContent = '';
   renderJobSelectOptions('');
   setBattleRole('dealer');
@@ -3699,6 +3762,8 @@ function editChar(id) {
   document.getElementById('charModalTitle').textContent = '캐릭터 수정';
   document.getElementById('charName').value = ch.name || '';
   document.getElementById('charLevel').value = ch.level ?? '';
+  document.getElementById('charPower').value = ch.combat_power ?? '';
+  document.getElementById('charActive').value = ch.is_active === false ? 'false' : 'true';
   renderJobSelectOptions(ch.job_id || '');
   setBattleRole(ch.battle_role || 'dealer');
   document.getElementById('charError').textContent = '';
@@ -3707,6 +3772,9 @@ function editChar(id) {
 async function saveChar() {
   const name = document.getElementById('charName').value.trim();
   const level = Number(document.getElementById('charLevel').value);
+  const powerRaw = document.getElementById('charPower').value.trim();
+  const combatPower = powerRaw === '' ? null : Number(powerRaw);
+  const isActive = document.getElementById('charActive').value === 'true';
   const jobId = document.getElementById('charJob').value || null;
   const battleRole = state.currentBattleRole;
   const errorEl = document.getElementById('charError');
@@ -3717,21 +3785,24 @@ async function saveChar() {
     errorEl.textContent = '캐릭터명을 입력해주세요.';
     return;
   }
-  if (!level) {
-    errorEl.textContent = '레벨을 입력해주세요.';
+  if (!Number.isFinite(level) || level <= 0 || level > 9999) {
+    errorEl.textContent = '올바른 아이템 레벨을 입력해주세요.';
     return;
   }
 
+  if (combatPower != null && (!Number.isFinite(combatPower) || combatPower < 0)) { errorEl.textContent = '올바른 전투력을 입력해주세요.'; return; }
+  let saved;
   if (state.editingCharId) {
-    await dbUpdate('characters', { id: state.editingCharId }, {
-      name, level, job_id: jobId, player_id: state.currentCharPlayerId, battle_role: battleRole
+    saved = await dbUpdate('characters', { id: state.editingCharId }, {
+      name, level, combat_power:combatPower, is_active:isActive, job_id: jobId, player_id: state.currentCharPlayerId, battle_role: battleRole
     });
   } else {
-    await dbInsert('characters', {
-      player_id: state.currentCharPlayerId, name, level, job_id: jobId, battle_role: battleRole
+    saved = await dbInsert('characters', {
+      player_id: state.currentCharPlayerId, name, level, combat_power:combatPower, is_active:isActive, job_id: jobId, battle_role: battleRole
     });
   }
 
+  if (!saved?.length) {errorEl.textContent = '저장하지 못했습니다. SQL 적용 여부를 확인하고 다시 시도해주세요.'; return;}
   closeModal('charModal');
   await reloadAndRender();
 }
@@ -3748,7 +3819,11 @@ function openRaidModal() {
   document.getElementById('raidModalTitle').textContent = '레이드 추가';
   document.getElementById('raidName').value = '';
   document.getElementById('raidMinLevel').value = '';
-  document.getElementById('raidMaxLevel').value = '';
+  document.getElementById('raidMaxLevel').value = '9999';
+  document.getElementById('raidMinPower').value = '0';
+  document.getElementById('raidFamily').value = '';
+  document.getElementById('raidMode').value = '';
+  document.getElementById('raidActive').value = 'true';
   document.getElementById('raidDifficulty').value = '';
   document.getElementById('raidIcon').value = '';
   document.getElementById('raidColor').value = '#10b981';
@@ -3763,7 +3838,11 @@ function editRaid(id) {
   document.getElementById('raidModalTitle').textContent = '레이드 수정';
   document.getElementById('raidName').value = raid.name || '';
   document.getElementById('raidMinLevel').value = raid.min_level ?? '';
-  document.getElementById('raidMaxLevel').value = raid.max_level ?? '';
+  document.getElementById('raidMaxLevel').value = raid.max_level ?? 9999;
+  document.getElementById('raidMinPower').value = raid.min_combat_power ?? 0;
+  document.getElementById('raidFamily').value = raid.raid_family || '';
+  document.getElementById('raidMode').value = raid.raid_mode || '';
+  document.getElementById('raidActive').value = raid.is_active === false ? 'false' : 'true';
   document.getElementById('raidDifficulty').value = raid.difficulty_text || '';
   document.getElementById('raidIcon').value = raid.icon || '';
   document.getElementById('raidColor').value = raid.color || '#10b981';
@@ -3774,7 +3853,11 @@ function editRaid(id) {
 async function saveRaid() {
   const name = document.getElementById('raidName').value.trim();
   const minLevel = Number(document.getElementById('raidMinLevel').value);
-  const maxLevel = Number(document.getElementById('raidMaxLevel').value);
+  const maxLevel = Number(document.getElementById('raidMaxLevel').value || 9999);
+  const minPower = Number(document.getElementById('raidMinPower').value || 0);
+  const raidFamily = document.getElementById('raidFamily').value || null;
+  const raidMode = document.getElementById('raidMode').value || null;
+  const isActive = document.getElementById('raidActive').value === 'true';
   const difficulty = document.getElementById('raidDifficulty').value.trim();
   const icon = document.getElementById('raidIcon').value.trim();
   const color = document.getElementById('raidColor').value;
@@ -3786,8 +3869,8 @@ async function saveRaid() {
     errorEl.textContent = '레이드명을 입력해주세요.';
     return;
   }
-  if (!minLevel || !maxLevel) {
-    errorEl.textContent = '최소/최대 레벨을 입력해주세요.';
+  if (!Number.isInteger(minLevel) || !Number.isInteger(maxLevel) || minLevel <= 0 || maxLevel <= 0 || !Number.isFinite(minPower) || minPower < 0) {
+    errorEl.textContent = '올바른 아이템 레벨과 최소 전투력을 입력해주세요.';
     return;
   }
   if (minLevel > maxLevel) {
@@ -3798,11 +3881,11 @@ async function saveRaid() {
   const payload = {
     name, min_level: minLevel, max_level: maxLevel,
     difficulty_text: difficulty || null, icon: icon || null,
-    color, sort_order: sortOrder, is_active: true
+    color, sort_order: sortOrder, is_active: isActive, min_combat_power:minPower, raid_family:raidFamily, raid_mode:raidMode
   };
 
-  if (state.editingRaidId) await dbUpdate('raids', { id: state.editingRaidId }, payload);
-  else await dbInsert('raids', payload);
+  const saved = state.editingRaidId ? await dbUpdate('raids', { id: state.editingRaidId }, payload) : await dbInsert('raids', payload);
+  if (!saved?.length) {errorEl.textContent = '저장에 실패했습니다. SQL 적용 여부를 확인해주세요.'; return;}
 
   closeModal('raidModal');
   await reloadAndRender();
@@ -3839,7 +3922,9 @@ function openPartyModal(defaultRaidId = '') {
   document.getElementById('partySize').value = '4';
   state.currentPartyPlayerFilter = '';
   renderRaidOptions(defaultRaidId);
-  createEmptyPartySlots(4);
+  const initialSize = defaultRaidPartySize(getRaid(document.getElementById('partyRaid').value));
+  document.getElementById('partySize').value = String(initialSize);
+  createEmptyPartySlots(initialSize);
   renderPartyPlayerOptions();
   renderPartySlots();
   renderQuickPick();
@@ -3905,7 +3990,7 @@ function renderPartySlots() {
               ${getRoleIcon(ch.battle_role || 'dealer')}
               <div class="name">${player?.name || '-'}</div>
             </div>
-            <div class="sub"><span style="color:#94a3b8">${ch.name}</span>${job ? ` · <span class="job-strong">${job.name}</span>` : ''} · Lv.${ch.level}</div>
+            <div class="sub"><span style="color:#94a3b8">${ch.name}</span>${job ? ` · <span class="job-strong">${job.name}</span>` : ''} · ${characterStats(ch)}</div>
             <button class="slot-remove" onclick="clearPartySlot(${idx})">슬롯 비우기</button>
           </div>
         ` : `
@@ -3955,6 +4040,7 @@ function getCharacterPartyUsages(characterId, options = {}) {
       const raid = party ? getRaid(party.raid_id) : null;
       return { member, party, raid };
     })
+    .filter(usage=>usage.raid?.is_active !== false && isGoldRaid(usage.raid))
     .sort((a, b) => {
       const raidDiff = (a.raid?.sort_order ?? 999) - (b.raid?.sort_order ?? 999);
       if (raidDiff !== 0) return raidDiff;
@@ -4035,8 +4121,12 @@ function addCharacterToParty(playerId, characterId) {
   }
 
   const usages = getCharacterPartyUsages(characterId);
-  if (usages.length > 3) {
-    return openAssignmentModal(playerId, characterId, usages);
+  const selectedRaid = getRaid(document.getElementById('partyRaid').value);
+  if (isGoldRaid(selectedRaid)) {
+    const sameFamily = usages.filter(u=>getRaidFamily(u.raid)===getRaidFamily(selectedRaid));
+    if (sameFamily.length) return openAssignmentModal(playerId, characterId, sameFamily);
+    // 3 raid families may all be scheduled. Gold cap is enforced only when checking rewards.
+    // Keep the existing replacement prompt only for another assignment in the same raid family.
   }
 
   finalizeAddCharacterToParty(playerId, characterId);
@@ -4058,10 +4148,10 @@ function renderQuickPick() {
   const targetPlayers = state.players.filter(player => player.id === selectedPlayerId);
   wrap.innerHTML = targetPlayers.map(player => {
     const chars = state.characters
-      .filter(c => c.player_id === player.id)
+      .filter(c => c.player_id === player.id && c.is_active !== false)
       .sort((a,b) => {
-        const aLevelOut = raid ? (a.level < raid.min_level || a.level > raid.max_level) : false;
-        const bLevelOut = raid ? (b.level < raid.min_level || b.level > raid.max_level) : false;
+        const aLevelOut = !meetsRaidRequirements(a, raid);
+        const bLevelOut = !meetsRaidRequirements(b, raid);
         if (aLevelOut !== bLevelOut) return aLevelOut ? 1 : -1;
 
         const aUsed = !!findCharacterPartyUsage(a.id);
@@ -4078,14 +4168,14 @@ function renderQuickPick() {
           ${chars.map(ch => {
             const job = getJob(ch.job_id);
             const selected = usedInEditing.has(ch.id);
-            const levelOut = raid ? (ch.level < raid.min_level || ch.level > raid.max_level) : false;
+            const levelOut = !meetsRaidRequirements(ch, raid);
             const usages = getCharacterPartyUsages(ch.id);
             return `
               <div class="pick-char ${selected ? 'disabled' : ''}" onclick="${selected ? '' : `addCharacterToParty('${player.id}','${ch.id}')`}">
                 ${getRoleIcon(ch.battle_role || 'dealer')}
                 <div class="pick-char-main">
                   <div class="pick-char-name">${ch.name}</div>
-                  <div class="pick-char-sub">${job ? job.name : '직업 미지정'} · Lv.${ch.level}</div>
+                  <div class="pick-char-sub">${job ? job.name : '직업 미지정'} · Lv.${formatItemLevel(ch.level)}</div><div class="pick-char-sub char-power">전투력 ${formatStat(ch.combat_power)}</div>
                 </div>
                 <div class="pick-char-assignments">
                   ${usages.length ? usages.map(usage => `<span class="pick-char-assignment">${usage.raid?.name || '레이드'} • ${usage.party?.name || '-'}</span>`).join('') : '<span class="pick-char-assignment">미배치</span>'}
@@ -4333,7 +4423,7 @@ function openScheduleDetail(slotId) {
           ${getRoleIcon(ch?.battle_role || 'dealer')}
           <div style="flex:1">
             <div style="font-size:13px;font-weight:800">${player?.name || '-'}</div>
-            <div style="font-size:12px;color:var(--sub);margin-top:3px"><span style="color:#94a3b8">${ch?.name || '-'}</span>${job ? ` · <span class="job-strong">${job.name}</span>` : ''} · Lv.${ch?.level ?? '-'}</div>
+            <div style="font-size:12px;color:var(--sub);margin-top:3px"><span style="color:#94a3b8">${ch?.name || '-'}</span>${job ? ` · <span class="job-strong">${job.name}</span>` : ''} · ${characterStats(ch)}</div>
           </div>
           <button class="absent-btn ${absent ? 'on' : ''}" onclick="toggleAttendance('${slot.id}','${m.player_id}', ${absent ? 'false' : 'true'})">
             ${absent ? '자리비움 해제' : '자리비움'}
@@ -4389,8 +4479,22 @@ function getRewardsForWeek(weekLabel) {
 function getCharacterRewardForWeek(characterId, raidId, weekLabel) {
   return getRewardsForWeek(weekLabel).find(v => v.character_id === characterId && v.raid_id === raidId) || null;
 }
+function getGoldRewardsForWeek(characterId, weekLabel, excludeRaidId = '') {
+  const distinct = new Map();
+  for (const reward of getRewardsForWeek(weekLabel)) {
+    if (reward.character_id !== characterId || reward.reward_type !== 'gold' || reward.raid_id === excludeRaidId) continue;
+    const family = getRaidFamily(getRaid(reward.raid_id));
+    if (family && !distinct.has(family)) distinct.set(family, reward);
+  }
+  return [...distinct.values()];
+}
 function getGoldCountForWeek(characterId, weekLabel, excludeRaidId = '') {
-  return getRewardsForWeek(weekLabel).filter(v => v.character_id === characterId && v.reward_type === 'gold' && v.raid_id !== excludeRaidId).length;
+  return getGoldRewardsForWeek(characterId, weekLabel, excludeRaidId).length;
+}
+function getFamilyRewardForWeek(characterId, raidId, weekLabel) {
+  const family = getRaidFamily(getRaid(raidId));
+  return family ? getRewardsForWeek(weekLabel).find(v=>v.character_id===characterId && getRaidFamily(getRaid(v.raid_id))===family) || null
+    : getCharacterRewardForWeek(characterId, raidId, weekLabel);
 }
 
 function getWeekCharacterChecks() {
@@ -4413,28 +4517,28 @@ function getSelectedGoldCharacters() {
   const selectedPlayerId = state.currentGoldPlayerFilter || '';
   if (!selectedPlayerId) return [];
 
-  let chars = state.characters.filter(ch => ch.player_id === selectedPlayerId);
+  let chars = state.characters.filter(ch => ch.player_id === selectedPlayerId && ch.is_active !== false);
 
   const keyword = String(state.currentGoldCharacterSearch || '').trim().toLowerCase();
   if (keyword) {
     chars = chars.filter(ch => {
       const job = getJob(ch.job_id)?.name || '';
-      return [ch.name, job, ch.level].some(v => String(v ?? '').toLowerCase().includes(keyword));
+      return [ch.name, job, ch.level, ch.combat_power].some(v => String(v ?? '').toLowerCase().includes(keyword));
     });
   }
 
   chars.sort((a,b) => (b.level || 0) - (a.level || 0));
-  if (state.currentGoldHideDone) chars = chars.filter(ch => getGoldCount(ch.id) < 3);
+  if (state.currentGoldHideDone) chars = chars.filter(ch => getGoldCount(ch.id) < GOLD_WEEKLY_LIMIT);
   return chars;
 }
 function getCharacterReward(characterId, raidId) {
   return getWeekRewards().find(v => v.character_id === characterId && v.raid_id === raidId) || null;
 }
 function getGoldCount(characterId, excludeRaidId = '') {
-  return getWeekRewards().filter(v => v.character_id === characterId && v.reward_type === 'gold' && v.raid_id !== excludeRaidId).length;
+  return getGoldCountForWeek(characterId, getGoldWeekLabel(), excludeRaidId);
 }
 function getMaterialCount(characterId) {
-  return getWeekRewards().filter(v => v.character_id === characterId && v.reward_type === 'material').length;
+  return getWeekRewards().filter(v => v.character_id === characterId && v.reward_type === 'material' && isGoldRaid(getRaid(v.raid_id))).length;
 }
 function getRaidTradeGold(raid) {
   return Number(raid?.gold_reward || 0);
@@ -4452,8 +4556,7 @@ function getRaidRewardCompactText(raid) {
   return `거래 ${trade.toLocaleString()} · 귀속 ${bound.toLocaleString()}`;
 }
 function getCharacterRewardGoldSplit(characterId) {
-  return getWeekRewards()
-    .filter(v => v.character_id === characterId && v.reward_type === 'gold')
+  return getGoldRewardsForWeek(characterId, getGoldWeekLabel())
     .reduce((sum, v) => {
       const raid = getRaid(v.raid_id);
       sum.trade += getRaidTradeGold(raid);
@@ -4485,14 +4588,20 @@ function getCharacterRaidScheduleSlots(characterId, raidId) {
 // 레이드 min/max 레벨 범위가 캐릭터 레벨과 달라도 스케줄에 등록되어 있으면
 // 정상 표시하고 남은 획득 골드 계산에도 포함합니다.
 function getCharacterRemainingGoldSplit(characterId) {
-  let slotsLeft = Math.max(0, 3 - getGoldCount(characterId));
+  let slotsLeft = Math.max(0, GOLD_WEEKLY_LIMIT - getGoldCount(characterId));
+  const countedFamilies = new Set();
   const total = { trade:0, bound:0 };
   if (slotsLeft <= 0) return total;
 
-  for (const { raid } of getActiveGoldRaidsForCharacter({ id: characterId, level: getCharacter(characterId)?.level || 0 })) {
+  const planned = getActiveGoldRaidsForCharacter(getCharacter(characterId) || {id:characterId});
+  // Gold plan: prioritize Serka and Belgardin; Cathedral fills a remaining slot.
+  // Stable sort preserves scheduled time order within each priority, without changing card display order.
+  const priority = item => getRaidFamily(item.raid) === 'cathedral' ? 1 : 0;
+  planned.sort((a,b)=>priority(a)-priority(b));
+  for (const { raid } of planned) {
     if (slotsLeft <= 0) break;
-    const reward = getCharacterReward(characterId, raid.id);
-    if (reward) continue;
+    const family = getRaidFamily(raid);
+    if (countedFamilies.has(family) || getFamilyRewardForWeek(characterId, raid.id, getGoldWeekLabel())) continue;
 
     // 남은 골드는 스케줄 카드의 is_completed가 아니라 실제 골드/재료 체크 기록을 기준으로 계산합니다.
     // 스케줄 완료 저장과 골드 체크 저장 사이에 문제가 생겨도 '획득 0인데 남은 골드만 감소'하지 않게 합니다.
@@ -4503,9 +4612,10 @@ function getCharacterRemainingGoldSplit(characterId) {
     const boundGold = getRaidBoundGold(raid);
 
     // 0골드 레이드는 골드 획득 여부를 선택하기 전에는
-    // '남은 획득 골드'의 3회 슬롯을 미리 차감하지 않습니다.
+    // '남은 획득 골드'의 주간 슬롯을 미리 차감하지 않습니다.
     if (tradeGold <= 0 && boundGold <= 0) continue;
 
+    countedFamilies.add(family);
     total.trade += tradeGold;
     total.bound += boundGold;
     slotsLeft -= 1;
@@ -4526,10 +4636,10 @@ function getActiveGoldRaidsForCharacter(ch) {
 
   return raidIds
     .map(id => getRaid(id))
-    .filter(raid => raid && !isEmptyTimeRaid(raid))
+    .filter(raid => raid && !isEmptyTimeRaid(raid) && isActiveGoldRaid(raid))
     .map(raid => ({
       raid,
-      levelOk: (ch.level || 0) >= (raid.min_level || 1) && (ch.level || 0) <= (raid.max_level || 9999),
+      levelOk: meetsRaidRequirements(ch,raid),
       reward: getCharacterReward(ch.id, raid.id)
     }));
 }
@@ -4583,9 +4693,9 @@ function renderGoldSummaryCards() {
     return;
   }
   const chars = getSelectedGoldCharacters();
-  const rewards = getWeekRewards().filter(v => chars.some(ch => ch.id === v.character_id));
-  const goldDone = rewards.filter(v => v.reward_type === 'gold').length;
-  const totalGoldSlots = chars.length * 3;
+  const rewards = chars.flatMap(ch=>getGoldRewardsForWeek(ch.id,getGoldWeekLabel()));
+  const goldDone = rewards.length;
+  const totalGoldSlots = chars.length * GOLD_WEEKLY_LIMIT;
   const remainingSlots = Math.max(0, totalGoldSlots - goldDone);
   const currentGold = rewards
     .filter(v => v.reward_type === 'gold')
@@ -4612,7 +4722,7 @@ function renderGoldSummaryCards() {
     <div class="gold-summary-card">
       <div class="gold-summary-label">남은 획득 골드</div>
       <div class="gold-summary-split"><span>거래가능 <b>${remainingGold.trade.toLocaleString()}</b></span><i class="divider"></i><span>귀속 <b>${remainingGold.bound.toLocaleString()}</b></span></div>
-      <div class="gold-summary-sub">아직 골드/재료 체크하지 않은 스케줄 기준</div>
+      <div class="gold-summary-sub">스케줄 기준 · 세르카/벨가르딘 우선, 성당 대체</div>
     </div>
   `;
 }
@@ -4635,14 +4745,15 @@ function renderGoldCharacterCards() {
     const job = getJob(ch.job_id);
     const goldCount = getGoldCount(ch.id);
     const raids = getActiveGoldRaidsForCharacter(ch);
-    const doneClass = goldCount >= 3 ? 'done' : (goldCount >= 2 ? 'warn' : '');
+    const doneClass = goldCount >= GOLD_WEEKLY_LIMIT ? 'done' : (goldCount >= GOLD_WEEKLY_LIMIT-1 ? 'warn' : '');
 
     return `
       <div class="gold-character-card">
         <div class="gold-character-head">
           <div class="gold-character-titlebox">
             <div class="gold-character-name">${escapeGoldHtml(ch.name)}</div>
-            <div class="gold-character-meta">${escapeGoldHtml(job?.name || '직업 미지정')} · Lv.${ch.level ?? '-'}${player?.name ? ` · ${escapeGoldHtml(player.name)}` : ''}</div>
+            <div class="gold-character-meta">${escapeGoldHtml(job?.name || '직업 미지정')} · Lv.${formatItemLevel(ch.level)}${player?.name ? ` · ${escapeGoldHtml(player.name)}` : ''}</div>
+            <div class="gold-character-meta char-power">전투력 ${formatStat(ch.combat_power)}</div>
           </div>
           <div class="gold-extra-checks">
             ${renderCharacterExtraCheckButton(ch.id, 'paradise', '낙원')}
@@ -4650,35 +4761,38 @@ function renderGoldCharacterCards() {
             ${renderCharacterExtraCheckButton(ch.id, 'solo', '싱글')}
           </div>
           <div class="gold-progress">
-            <span class="gold-progress-pill ${doneClass}">골드 ${goldCount}/3</span>
+            <span class="gold-progress-pill ${doneClass}">골드 ${goldCount}/${GOLD_WEEKLY_LIMIT}</span>
           </div>
         </div>
 
         ${raids.length ? `<div class="gold-raid-list">
-          ${raids.map(({raid, reward}) => {
+          ${raids.map(({raid, reward, levelOk}) => {
+            const familyReward = getFamilyRewardForWeek(ch.id, raid.id, getGoldWeekLabel());
+            const otherDone = !reward && !!familyReward;
             const isGold = reward?.reward_type === 'gold';
             const isMaterial = reward?.reward_type === 'material';
             const raidSchedules = getCharacterRaidScheduleSlots(ch.id, raid.id);
-            const scheduleLine = !reward && raidSchedules.length
+            const scheduleLine = !reward && !otherDone && raidSchedules.length
               ? `<span class="gold-raid-schedule">⏰ ${raidSchedules.map(slot => formatGoldScheduleTime(slot)).join(' · ')}</span>`
               : '';
-            const rowClass = isGold ? 'done' : (isMaterial ? 'material' : '');
+            const rowClass = isGold || otherDone ? 'done' : (isMaterial ? 'material' : (!levelOk ? 'out' : ''));
             return `
               <div class="gold-raid-row ${rowClass}">
                 <div class="gold-raid-main">
                   <div class="gold-raid-title">${raid.icon ? escapeGoldHtml(raid.icon) : '🛡'} ${escapeGoldHtml(raid.name)}</div>
+                  ${!levelOk && !reward && !otherDone ? `<span class="raid-condition-warn">조건 확인 · ${raidRequirements(raid)}</span>` : ''}
                   ${scheduleLine}
                 </div>
-                <div class="gold-raid-reward">${reward ? `<span class="gold-reward-status">✅ 골드 ${isGold ? 'O' : 'X'}</span>` : escapeGoldHtml(getRaidRewardCompactText(raid))}</div>
+                <div class="gold-raid-reward">${reward ? `<span class="gold-reward-status">✅ 골드 ${isGold ? 'O' : 'X'}</span>` : otherDone ? '<span class="gold-reward-status">다른 난이도/모드 완료</span>' : escapeGoldHtml(getRaidRewardCompactText(raid))}</div>
                 <div class="gold-raid-actions">
                   ${reward
                     ? `<button class="btn btn-ghost" onclick="clearCharacterRaidRewardFromButton(this,'${ch.id}','${raid.id}')">해제</button>`
-                    : `<button class="btn btn-primary" onclick="setCharacterRaidRewardFromButton(this,'${ch.id}','${raid.id}','gold')">골드</button><button class="btn btn-orange" onclick="setCharacterRaidRewardFromButton(this,'${ch.id}','${raid.id}','material')">재료</button>`}
+                    : otherDone ? '' : `<button class="btn btn-primary" ${goldCount >= GOLD_WEEKLY_LIMIT ? 'disabled title="주간 골드 2/2 완료"' : ''} onclick="setCharacterRaidRewardFromButton(this,'${ch.id}','${raid.id}','gold')">골드</button><button class="btn btn-orange" onclick="setCharacterRaidRewardFromButton(this,'${ch.id}','${raid.id}','material')">재료</button>`}
                 </div>
               </div>
             `;
           }).join('')}
-        </div>` : `<div class="gold-empty small">스케줄에 등록된 레이드가 없습니다.</div>`}
+        </div>` : `<div class="gold-empty small">등록된 신규 레이드 일정이 없습니다. 파티와 일정을 추가해주세요.</div>`}
       </div>
     `;
   }).join('');
@@ -4746,7 +4860,7 @@ function copyGoldCalcResult() {
 function renderGoldRaidRewardSettings() {
   const wrap = document.getElementById('goldRaidRewardSettings');
   if (!wrap) return;
-  const raids = state.raids.filter(v => !isEmptyTimeRaid(v)).sort((a,b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
+  const raids = state.raids.filter(v => !isEmptyTimeRaid(v) && isActiveGoldRaid(v)).sort((a,b) => (a.sort_order ?? 999) - (b.sort_order ?? 999));
   if (!raids.length) {
     wrap.innerHTML = `<div class="gold-empty" style="padding:18px">등록된 레이드가 없습니다.</div>`;
     return;
@@ -4822,11 +4936,15 @@ async function clearCharacterRaidRewardFromButton(btn, characterId, raidId) {
   await clearCharacterRaidReward(characterId, raidId);
 }
 async function setCharacterRaidReward(characterId, raidId, rewardType, scheduleSlotId = null) {
+  const raid = getRaid(raidId);
+  if (!isActiveGoldRaid(raid)) { renderGoldCheck(); return showToast('골드 대상 레이드가 아닙니다.', 'info'); }
   const existing = getCharacterReward(characterId, raidId);
+  const other = getFamilyRewardForWeek(characterId, raidId, getGoldWeekLabel());
+  if (other && other.raid_id !== raidId) { renderGoldCheck(); return showToast('같은 레이드의 다른 난이도/모드가 이미 완료되었습니다.', 'info'); }
   let finalType = rewardType;
-  if (rewardType === 'gold' && !existing && getGoldCount(characterId) >= 3) {
+  if (rewardType === 'gold' && existing?.reward_type !== 'gold' && getGoldCount(characterId) >= GOLD_WEEKLY_LIMIT) {
     finalType = 'material';
-    showToast('이미 골드 3/3이라 재료런으로 처리했습니다.', 'info');
+    showToast('이미 골드 2/2라 재료런으로 처리했습니다.', 'info');
   }
 
   const inserted = await upsertWeeklyRaidReward({
@@ -4902,12 +5020,14 @@ async function clearCharacterWeeklyCheck(characterId, checkKey) {
   await reloadAndRender();
 }
 let zeroGoldRewardResolver = null;
-function openZeroGoldRewardDialog(raidName) {
+function openZeroGoldRewardDialog(raidName, isCathedral = false) {
   return new Promise(resolve => {
     zeroGoldRewardResolver = resolve;
     const messageEl = document.getElementById('zeroGoldRewardMessage');
     if (messageEl) {
-      messageEl.textContent = `${raidName || '해당 레이드'}의 설정된 보상이 0골드입니다.\n골드 보상을 획득한 것으로 체크할까요?`;
+      messageEl.textContent = isCathedral
+        ? `${raidName || '지평의 성당'} · 골드 획득 여부를 선택해주세요.\n세르카·벨가르딘에서 골드를 받을 예정이라면 골드 미획득(재료)을 선택하세요.\n이미 2/2를 완료한 캐릭터는 재료로 처리됩니다.`
+        : `${raidName || '해당 레이드'}의 설정된 보상이 0골드입니다.\n골드 보상을 획득한 것으로 체크할까요?`;
     }
     openModal('zeroGoldRewardModal');
   });
@@ -4925,7 +5045,7 @@ async function applyScheduleRewardsFromSlot(slotId, forcedRewardType = null) {
   const party = getParty(slot.party_id);
   if (!party || isEmptyTimeParty(party)) return { ok:true, attempted:0, failed:0 };
   const raid = getRaid(party.raid_id);
-  if (!raid || isEmptyTimeRaid(raid)) return { ok:true, attempted:0, failed:0 };
+  if (!raid || isEmptyTimeRaid(raid) || !isActiveGoldRaid(raid)) return { ok:true, attempted:0, failed:0 };
 
   // 스케줄 완료는 언제나 '현재 레이드 주차'에 기록합니다.
   // 골드체크의 과거/선택 주차 상태에 영향을 받지 않습니다.
@@ -4935,19 +5055,19 @@ async function applyScheduleRewardsFromSlot(slotId, forcedRewardType = null) {
   let failed = 0;
 
   for (const m of members) {
-    if (!m.character_id) continue;
+    if (!m.character_id || getCharacter(m.character_id)?.is_active === false) continue;
     const att = state.attendance.find(v => v.schedule_slot_id === slotId && v.player_id === m.player_id);
     if (att?.is_absent) continue;
 
     attempted += 1;
-    const existing = getCharacterRewardForWeek(m.character_id, raid.id, activeWeek);
+    const existing = getFamilyRewardForWeek(m.character_id, raid.id, activeWeek);
 
     // 이미 수동 체크했거나 다른 일정으로 체크된 레이드는 그대로 보존합니다.
     // schedule_slot_id를 덮어쓰지 않아 나중에 이 일정의 완료를 해제해도 수동 체크가 삭제되지 않습니다.
     if (existing) continue;
 
-    let rewardType = forcedRewardType || (getGoldCountForWeek(m.character_id, activeWeek, raid.id) < 3 ? 'gold' : 'material');
-    if (rewardType === 'gold' && getGoldCountForWeek(m.character_id, activeWeek, raid.id) >= 3) {
+    let rewardType = forcedRewardType || (getRaidFamily(raid)==='cathedral' ? 'material' : (getGoldCountForWeek(m.character_id, activeWeek, raid.id) < GOLD_WEEKLY_LIMIT ? 'gold' : 'material'));
+    if (rewardType === 'gold' && getGoldCountForWeek(m.character_id, activeWeek, raid.id) >= GOLD_WEEKLY_LIMIT) {
       rewardType = 'material';
     }
 
@@ -4999,7 +5119,7 @@ function buildGoldSummaryText() {
   const chars = getSelectedGoldCharacters();
   const lines = [`[${getGoldWeekLabel()} 레이드 골드체크]`];
   chars.forEach(ch => {
-    lines.push(`${getPlayer(ch.player_id)?.name || '-'} / ${ch.name}: 골드 ${getGoldCount(ch.id)}/3, 재료런 ${getMaterialCount(ch.id)}, 예상 ${formatGold(getCharacterRewardGold(ch.id))}`);
+    lines.push(`${getPlayer(ch.player_id)?.name || '-'} / ${ch.name}: 골드 ${getGoldCount(ch.id)}/${GOLD_WEEKLY_LIMIT}, 재료런 ${getMaterialCount(ch.id)}, 예상 ${formatGold(getCharacterRewardGold(ch.id))}`);
   });
   return lines.join('\n');
 }
@@ -5026,8 +5146,17 @@ async function toggleScheduleComplete(slotId, isCompleted) {
     const party = slot ? getParty(slot.party_id) : null;
     const raid = party ? getRaid(party.raid_id) : null;
 
-    if (raid && !isEmptyTimeRaid(raid) && getRaidTotalGold(raid) === 0) {
-      forcedRewardType = await openZeroGoldRewardDialog(raid.name);
+    const isCathedral = getRaidFamily(raid) === 'cathedral';
+    const canClaimGold = !!party && !!raid && getPartyMembers(party.id).some(m => {
+      if (!m.character_id || getCharacter(m.character_id)?.is_active === false) return false;
+      if (state.attendance.some(a=>a.schedule_slot_id===slotId && a.player_id===m.player_id && a.is_absent)) return false;
+      const week = getDefaultWeekLabel();
+      return !getFamilyRewardForWeek(m.character_id,raid.id,week) && getGoldCountForWeek(m.character_id,week,raid.id) < GOLD_WEEKLY_LIMIT;
+    });
+    if (raid && isActiveGoldRaid(raid) && !isEmptyTimeRaid(raid) && isCathedral && !canClaimGold) {
+      forcedRewardType = 'material';
+    } else if (raid && isActiveGoldRaid(raid) && !isEmptyTimeRaid(raid) && (isCathedral || getRaidTotalGold(raid) === 0)) {
+      forcedRewardType = await openZeroGoldRewardDialog(raid.name, isCathedral);
       if (!forcedRewardType) {
         await reloadAndRender();
         if (state.currentDetailSlotId === slotId) openScheduleDetail(slotId);
